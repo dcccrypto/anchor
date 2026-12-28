@@ -1,0 +1,105 @@
+name: fork check
+on:
+  push:
+    branches:
+      - "ci/**"
+concurrency:
+  group: fork-check-m-anchor
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CACHE: false
+  CARGO_PROFILE: debug
+  SOLANA_VERSION: 4.1.2
+  NODE_VERSION: 22.22.3
+  SURFPOOL_CLI_VERSION: 1.5.0
+jobs:
+  proof:
+    name: Fails before, passes after
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - uses: ./.github/actions/setup/
+      - name: IDL build of the new constants must fail on the old code
+        run: |
+          git checkout bcc23b3d53cddae86db1a5aebe1d4ff758199cfc -- lang/syn/src/idl/constant.rs
+          cd tests/idl/programs/idl
+          if ANCHOR_IDL_BUILD_PROGRAM_PATH="$PWD" RUSTFLAGS="-A warnings" cargo test __anchor_private_print_idl --features idl-build > before.log 2>&1; then echo "passed on the old code"; exit 1; fi
+          grep -A8 "^error" before.log | head -40
+          grep -q "literal out of range" before.log
+      - name: And record the right values with the fix
+        run: |
+          git checkout HEAD -- lang/syn/src/idl/constant.rs
+          cd tests/idl/programs/idl
+          ANCHOR_IDL_BUILD_PROGRAM_PATH="$PWD" RUSTFLAGS="-A warnings" cargo test __anchor_private_print_idl --features idl-build -- --show-output --quiet > after.log 2>&1 || { tail -40 after.log; exit 1; }
+          grep -A3 '"name": "U64_' after.log
+          grep -q '"value": "18446744073709551615"' after.log
+          grep -q '"value": "1000000000000"' after.log
+
+      - name: Other constant kinds give the value rustc computes
+        run: |
+          cd tests/idl/programs/idl
+          cat >> src/lib.rs <<'EOT'
+          pub const K_LEN: usize = 4;
+          #[constant]
+          pub const K_HALF: u32 = !0 / 2;
+          #[constant]
+          pub const K_SHIFT: u64 = 1 << 40;
+          #[constant]
+          pub const K_PRODUCT: u64 = 1_000 * 10_000_000;
+          #[constant]
+          pub const K_NOTHING: Option<u64> = None;
+          #[constant]
+          pub const K_SEEDS: [&[u8]; 2] = [b"a", b"bc"];
+          #[constant]
+          pub const K_TEXT: &str = "abc";
+          #[constant]
+          pub const K_SIZED: [u8; K_LEN] = [0; K_LEN];
+          #[constant]
+          pub const K_RATIO: f32 = 1.1;
+          #[cfg(feature = "not-a-feature")]
+          #[constant]
+          pub const K_GATED_ABOVE: u8 = 1;
+          #[constant]
+          #[cfg(feature = "not-a-feature")]
+          pub const K_GATED_BELOW: u8 = 1;
+          EOT
+          ANCHOR_IDL_BUILD_PROGRAM_PATH="$PWD" RUSTFLAGS="-A warnings" cargo test __anchor_private_print_idl --features idl-build -- --show-output --quiet > kinds.log 2>&1 || { tail -40 kinds.log; exit 1; }
+          grep -A3 '"name": "K_' kinds.log | grep '"name"\|"value"'
+          for v in '"2147483647"' '"1099511627776"' '"10000000000"' '"None"' '"[[97], [98, 99]]"' '"[0, 0, 0, 0]"' '"1.1"'; do grep -qF "\"value\": $v" kinds.log || { echo "missing $v"; exit 1; }; done
+          if grep -q K_GATED kinds.log; then echo "a gated constant was printed"; exit 1; fi
+          rm kinds.log
+          git checkout src/lib.rs
+
+  suite:
+    name: Their checks for this change
+    needs: proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup/
+      - uses: ./.github/actions/setup-solana/
+      - uses: ./.github/actions/setup-surfpool/
+      - uses: ./.github/actions/setup-ts/
+      - run: cargo build
+      - run: rustup component add --toolchain nightly-x86_64-unknown-linux-gnu rustfmt && cargo +nightly fmt -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo doc --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings -A rustdoc::private_intra_doc_links
+      - run: cargo test --workspace --exclude avm --features allow-missing-optionals,anchor-debug,derive,event-cpi,init-if-needed,lazy-account
+      - run: cargo test -p anchor-client --features async
+      - run: cargo install --path cli anchor-cli --locked --force --debug --features idl-localnet-testing
+      - run: cargo install --path avm --locked --force
+      - run: cd tests/idl && ./test.sh
+      - run: cd tests/declare-program && anchor test --skip-lint && cargo test
+      - run: cd tests/auction-house && anchor test --skip-lint
+      - uses: ./.github/actions/git-diff/
