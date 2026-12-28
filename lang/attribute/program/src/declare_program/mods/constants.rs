@@ -26,14 +26,7 @@ pub fn gen_constants_mod(idl: &Idl) -> proc_macro2::TokenStream {
         )]
         let mut val = syn::parse_str::<syn::Expr>(&c.value).unwrap();
         DefinedPathQualifier::new(&defined_paths).visit_expr_mut(&mut val);
-        let val = val.to_token_stream();
-        let val = match &c.ty {
-            IdlType::Bytes => quote! { &#val },
-            IdlType::Pubkey => quote!(anchor_lang::prelude::Pubkey::from_str_const(
-                stringify!(#val)
-            )),
-            _ => val,
-        };
+        let val = gen_value(&c.ty, &val);
 
         quote! {
             #docs
@@ -48,6 +41,28 @@ pub fn gen_constants_mod(idl: &Idl) -> proc_macro2::TokenStream {
 
             #(#constants)*
         }
+    }
+}
+
+/// Turns a parsed IDL value back into an expression of type `ty`. The IDL writes
+/// pubkeys as bare base58 and byte slices as arrays, including when they are
+/// nested inside arrays and options.
+fn gen_value(ty: &IdlType, val: &syn::Expr) -> proc_macro2::TokenStream {
+    match (ty, val) {
+        (IdlType::Bytes, _) => quote! { &#val },
+        (IdlType::Pubkey, _) => quote!(anchor_lang::prelude::Pubkey::from_str_const(
+            stringify!(#val)
+        )),
+        (IdlType::Array(ty, _), syn::Expr::Array(array)) => {
+            let elems = array.elems.iter().map(|elem| gen_value(ty, elem));
+            quote!([#(#elems),*])
+        }
+        (IdlType::Option(ty), syn::Expr::Call(some)) => {
+            let func = &some.func;
+            let args = some.args.iter().map(|arg| gen_value(ty, arg));
+            quote!(#func(#(#args),*))
+        }
+        _ => val.to_token_stream(),
     }
 }
 

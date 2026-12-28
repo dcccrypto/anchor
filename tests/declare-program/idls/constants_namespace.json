@@ -47,6 +47,39 @@
         }
       },
       "value": "Config { mode: Mode::Ready }"
+    },
+    {
+      "name": "ADMINS",
+      "type": {
+        "array": ["pubkey", 2]
+      },
+      "value": "[TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA, 4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T]"
+    },
+    {
+      "name": "ADMIN_GROUPS",
+      "type": {
+        "array": [
+          {
+            "array": ["pubkey", 1]
+          },
+          1
+        ]
+      },
+      "value": "[[TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA]]"
+    },
+    {
+      "name": "BACKUP_ADMIN",
+      "type": {
+        "option": "pubkey"
+      },
+      "value": "Some(4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T)"
+    },
+    {
+      "name": "SEEDS",
+      "type": {
+        "array": ["bytes", 2]
+      },
+      "value": "[[97], [98, 99]]"
     }
   ]
 }
