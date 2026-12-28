@@ -28,7 +28,7 @@ jobs:
       - name: What the IDL build writes for such constants
         run: |
           cd tests/declare-program/programs/external
-          printf '\n#[constant]\npub const ADMINS: [Pubkey; 2] = [Pubkey::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"), Pubkey::from_str_const("4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T")];\n#[constant]\npub const SEEDS: [&[u8]; 2] = [b"a", b"bc"];\n' >> src/lib.rs
+          printf '\n#[constant]\npub const ADMINS: [Pubkey; 2] = [Pubkey::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"), Pubkey::from_str_const("4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T")];\n#[constant]\npub const SEEDS: [&[u8]; 2] = [b"a".as_slice(), b"bc"];\n' >> src/lib.rs
           ANCHOR_IDL_BUILD_PROGRAM_PATH="$PWD" cargo test __anchor_private_print_idl --features idl-build -- --show-output --quiet > idl.log 2>&1 || { tail -40 idl.log; exit 1; }
           grep -B3 -A6 '"name": "\(ADMINS\|SEEDS\)"' idl.log
           rm idl.log
