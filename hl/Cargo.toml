@@ -1,0 +1,10 @@
+[package]
+name = "hl"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+helius = HELIUS
+solana-sdk = "5.0.0"
+solana-system-interface = { version = "3.3.0", features = ["bincode"] }
+tokio = { version = "1", features = ["full"] }
+[workspace]

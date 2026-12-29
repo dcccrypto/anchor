@@ -1,34 +1,32 @@
 name: verify oss 1229
 on: { push: { branches: ['verify/**'] } }
 jobs:
-  ata:
+  own:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { t: [lint, miri, test] } }
+    strategy: { fail-fast: false, matrix: { ref: [published, dev, pr] } }
     steps:
-      - { uses: actions/checkout@v4, with: { repository: dcccrypto/associated-token-account, ref: 391fcc14a8f6a37c9fe77c329b752a28900c7f3c } }
+      - { uses: actions/checkout@v4, with: { path: mine } }
+      - { uses: actions/checkout@v4, with: { repository: dcccrypto/helius-rust-sdk, ref: fix/thread-safe-compute-units-sim-error, fetch-depth: 2, path: helius } }
       - run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)" > /dev/null
-          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
-          rustup toolchain install $(make rust-toolchain-nightly) --profile minimal -c clippy,rustfmt,miri,rust-src
-      - { if: "matrix.t == 'lint'", run: "make format-check-pinocchio-program && make clippy-pinocchio-program" }
-      - { if: "matrix.t == 'miri'", run: "make miri-pinocchio-program" }
-      - { if: "matrix.t == 'test'", run: "make build-sbf-pinocchio-program && make build-sbf-program && make test-pinocchio-program && make test-program" }
-  single:
+          rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
+          git -C helius rev-parse HEAD
+          [ ${{ matrix.ref }} != dev ] || git -C helius checkout -q HEAD~1
+          cd mine/hl
+          if [ ${{ matrix.ref }} = published ]; then V='"=5.0.0"'; else V='{ path = "../../helius" }'; fi
+          sed -i "s|HELIUS|$V|" Cargo.toml
+          cargo run 2>&1 | tail -60
+  suite:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
+    strategy: { fail-fast: false, matrix: { t: [lint, test, red, with269] } }
     steps:
-      - { uses: actions/checkout@v4, with: { repository: dcccrypto/single-pool, ref: 61f85198a3ccc6c981a946b9e955a4bd0c4c9e06, fetch-depth: 2 } }
-      - { uses: actions/setup-node@v4, with: { node-version: 24 } }
+      - { uses: actions/checkout@v4, with: { repository: dcccrypto/helius-rust-sdk, ref: fix/thread-safe-compute-units-sim-error, fetch-depth: 0 } }
       - run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)" > /dev/null
-          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
-          npm i -g pnpm@10
-      - { if: "matrix.ref == 'main'", run: "git checkout -q HEAD~1 -- clients/js-legacy/src && git diff --cached --stat" }
-      - run: cargo build-sbf --manifest-path program/Cargo.toml 2>&1 | tail -3
-      - run: |
-          pnpm install --frozen-lockfile 2>&1 | tail -3
-          (cd clients/js && pnpm build 2>&1 | tail -3)
-          cd clients/js-legacy && pnpm install --frozen-lockfile 2>&1 | tail -3
-          pnpm build 2>&1 | tail -3 && r=0 || r=$?
-          pnpm lint && r=0 || r=$?; echo LINT $r; pnpm format && r=0 || r=$?; echo FORMAT $r
-          pnpm test && r=0 || r=$?; echo TEST $r
+          rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt && rustup default 1.99.1
+          git config user.name ci; git config user.email ci@localhost
+      - { if: "matrix.t == 'lint'", run: "cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings" }
+      - { if: "matrix.t == 'test'", run: "cargo test 2>&1 | grep -E 'test result|FAILED|failed|^error'; exit ${PIPESTATUS[0]}" }
+      - { if: "matrix.t == 'red'", run: "git checkout -q HEAD~1 -- src && cargo test --test tests smart_transactions 2>&1 | grep -E 'test result|FAILED|panicked|^error' || true" }
+      - if: matrix.t == 'with269'
+        run: |
+          git fetch -q https://github.com/helius-labs/helius-rust-sdk pull/269/head && git merge -q --no-edit FETCH_HEAD
+          cargo test --test tests smart_transactions 2>&1 | grep -E 'test result|FAILED|^error'; exit ${PIPESTATUS[0]}
