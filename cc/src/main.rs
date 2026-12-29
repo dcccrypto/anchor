@@ -12,7 +12,7 @@ fn serve(reply: fn(&str) -> (u16, String)) -> (String, Arc<Mutex<Vec<String>>>) 
 fn value(body: &str, v: &str) -> String { let v = if body.contains("getMultipleAccounts") { format!("[{v}]") } else { v.to_string() }; format!(r#"{{"jsonrpc":"2.0","id":0,"result":{{"context":{{"slot":1,"apiVersion":"3.0.0"}},"value":{v}}}}}"#) }
 fn acc(data: &str) -> String { format!(r#"{{"lamports":5,"data":["{data}","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":80}}"#) }
 fn main() {
-    let ok: fn(&str) -> (u16, String) = |b| (200, value(b, &acc(&("AQAAAAEAAAA".to_string() + &"A".repeat(96)))));
+    let ok: fn(&str) -> (u16, String) = |b| (200, value(b, &acc("AQAAAAEAAAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiBMAAAAAAAA=")));
     let missing: fn(&str) -> (u16, String) = |b| (200, value(b, "null"));
     let broken: fn(&str) -> (u16, String) = |b| (200, value(b, &acc("AQ==")));
     let rpcerr: fn(&str) -> (u16, String) = |_| (200, r#"{"jsonrpc":"2.0","id":0,"error":{"code":-32005,"message":"Node is behind by 42 slots"}}"#.into());
@@ -21,8 +21,8 @@ fn main() {
     for (n, f) in [("exists", ok), ("missing", missing), ("broken data", broken), ("rpc error", rpcerr), ("http 403", http)] {
         for c in [solana_commitment_config::CommitmentConfig::processed(), solana_commitment_config::CommitmentConfig::finalized()] {
             let (url, seen) = serve(f); let rpc = RpcClient::new_with_commitment(url, c);
-            let one = match fetch_nonce(&rpc, &a) { Ok(x) => format!("Ok lamports={} addr={}", x.account.lamports, x.address == a), Err(e) => format!("Err {:?} {e}", e.kind()) };
-            let may = match fetch_maybe_nonce(&rpc, &a) { Ok(MaybeAccount::Exists(x)) => format!("Exists lamports={}", x.account.lamports), Ok(MaybeAccount::NotFound(x)) => format!("NotFound same={}", x == a), Err(e) => format!("Err {:?} {e}", e.kind()) };
+            let one = match fetch_nonce(&rpc, &a) { Ok(x) => format!("Ok lamports={} addr={} fee={} owner={}", x.account.lamports, x.address == a, x.data.lamports_per_signature, x.account.owner), Err(e) => format!("Err {:?} {e}", e.kind()) };
+            let may = match fetch_maybe_nonce(&rpc, &a) { Ok(MaybeAccount::Exists(x)) => format!("Exists lamports={} fee={}", x.account.lamports, x.data.lamports_per_signature), Ok(MaybeAccount::NotFound(x)) => format!("NotFound same={}", x == a), Err(e) => format!("Err {:?} {e}", e.kind()) };
             println!("{n} | fetch: {one}\n{n} | maybe: {may}\n{n} | asked: {}", seen.lock().unwrap().first().map(|s| s.replace(&a.to_string(), "ADDR")).unwrap_or_default());
         }
     }

@@ -3,7 +3,7 @@ on: { push: { branches: ['verify/**'] } }
 jobs:
   codama:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { ref: [main, pr], rpc: ['=3.0.3', '~3.0', '~3.1'] } }
+    strategy: { fail-fast: false, matrix: { ref: [main, pr], rpc: ['=3.0.3', '~3.0', '=3.1.14'] } }
     steps:
       - uses: actions/checkout@v4
       - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/renderers-rust' || 'codama-idl/renderers-rust' }}", ref: "${{ matrix.ref == 'pr' && 'e28ba77b2154bf09d620e7313bb377db007502b3' || '0cf7bee8422253b84c3a8dd19a56efd9de34a651' }}", path: codama } }
