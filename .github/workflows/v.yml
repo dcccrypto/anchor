@@ -3,16 +3,32 @@ on: { push: { branches: ['verify/**'] } }
 jobs:
   ata:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
+    strategy: { fail-fast: false, matrix: { t: [lint, miri, test] } }
     steps:
-      - { uses: actions/checkout@v4, with: { path: mine } }
-      - { uses: actions/checkout@v4, with: { repository: dcccrypto/associated-token-account, ref: 391fcc14a8f6a37c9fe77c329b752a28900c7f3c, fetch-depth: 2, path: ata } }
+      - { uses: actions/checkout@v4, with: { repository: dcccrypto/associated-token-account, ref: 391fcc14a8f6a37c9fe77c329b752a28900c7f3c } }
       - run: |
           sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)" > /dev/null
           echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
-      - { if: "matrix.ref == 'main'", run: "cd ata && git checkout -q HEAD~1 -- pinocchio/program/src/recover.rs && git diff --cached --stat && git log -1 --format=%H HEAD~1" }
+          rustup toolchain install $(make rust-toolchain-nightly) --profile minimal -c clippy,rustfmt,miri,rust-src
+      - { if: "matrix.t == 'lint'", run: "make format-check-pinocchio-program && make clippy-pinocchio-program" }
+      - { if: "matrix.t == 'miri'", run: "make miri-pinocchio-program" }
+      - { if: "matrix.t == 'test'", run: "make build-sbf-pinocchio-program && make build-sbf-program && make test-pinocchio-program && make test-program" }
+  single:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: dcccrypto/single-pool, ref: 61f85198a3ccc6c981a946b9e955a4bd0c4c9e06, fetch-depth: 2 } }
+      - { uses: actions/setup-node@v4, with: { node-version: 24 } }
       - run: |
-          cd ata; cat ../mine/own_ata.rs >> pinocchio/program/tests/recover_nested.rs
-          make build-sbf-pinocchio-program build-sbf-program 2>&1 | tail -3; ls -la target/deploy/*.so
-          export SBF_OUT_DIR=$PWD/target/deploy
-          cargo test --manifest-path pinocchio/program/Cargo.toml --test recover_nested 2>&1 | grep -E "^test |test result|Borrow|error" || true
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)" > /dev/null
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+          npm i -g pnpm@10
+      - { if: "matrix.ref == 'main'", run: "git checkout -q HEAD~1 -- clients/js-legacy/src && git diff --cached --stat" }
+      - run: cargo build-sbf --manifest-path program/Cargo.toml 2>&1 | tail -3
+      - run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -3
+          (cd clients/js && pnpm build 2>&1 | tail -3)
+          cd clients/js-legacy && pnpm install --frozen-lockfile 2>&1 | tail -3
+          pnpm build 2>&1 | tail -3 && r=0 || r=$?
+          pnpm lint && r=0 || r=$?; echo LINT $r; pnpm format && r=0 || r=$?; echo FORMAT $r
+          pnpm test && r=0 || r=$?; echo TEST $r
