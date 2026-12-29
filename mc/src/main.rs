@@ -31,6 +31,11 @@ fn main() {
     let mut m2 = Mollusk::default(); m2.config.panic = false; m2.config.verbose = false; m2.sysvars_mut().rent = low.clone();
     run("sysvars low, no account, low amount", &m2, lowmin, vec![]);
     run("sysvars low, account default, low amount", &m2, lowmin, vec![rent_acc(Rent::with_lamports_per_byte(6960))]);
+    std::panic::set_hook(Box::new(|i| println!("   (panic: {i})")));
+    for (n, data) in [("all 0xff", vec![0xffu8; 17]), ("huge lamports x 1.0", { let mut d = u64::MAX.to_le_bytes().to_vec(); d.extend(1.0f64.to_le_bytes()); d.push(50); d }), ("NaN threshold", { let mut d = 3480u64.to_le_bytes().to_vec(); d.extend(f64::NAN.to_le_bytes()); d.push(50); d })] {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(n, &m, mine, vec![(id, Account { data, ..Default::default() })])));
+        println!("rent account {n}: harness {}", if r.is_ok() { "returned" } else { "PANICKED" });
+    }
     // context: the store keeps the Rent account of the first call, then the user changes the sysvar
     use std::collections::HashMap;
     let (a, b) = (Pubkey::new_unique(), Pubkey::new_unique());
