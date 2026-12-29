@@ -1,13 +1,18 @@
 name: verify oss 1229
 on: { push: { branches: ['verify/**'] } }
 jobs:
-  codama:
+  ata:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { ref: [main, pr], rpc: ['=3.0.3', '~3.0', '=3.1.14'] } }
+    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
     steps:
-      - uses: actions/checkout@v4
-      - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/renderers-rust' || 'codama-idl/renderers-rust' }}", ref: "${{ matrix.ref == 'pr' && 'e28ba77b2154bf09d620e7313bb377db007502b3' || '0cf7bee8422253b84c3a8dd19a56efd9de34a651' }}", path: codama } }
+      - { uses: actions/checkout@v4, with: { path: mine } }
+      - { uses: actions/checkout@v4, with: { repository: dcccrypto/associated-token-account, ref: 391fcc14a8f6a37c9fe77c329b752a28900c7f3c, fetch-depth: 2, path: ata } }
       - run: |
-          sed -i 's/^solana-rpc-client = .*/solana-rpc-client = "^3.0"/; s/^solana-account = .*/solana-account = "^3.0"/' codama/Cargo.toml
-          sed -i 's/^solana-rpc-client = .*/solana-rpc-client = "${{ matrix.rpc }}"/' cc/Cargo.toml
-          cd cc && cargo run && cargo tree -i solana-rpc-client --depth 1
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)" > /dev/null
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+      - { if: "matrix.ref == 'main'", run: "cd ata && git checkout -q HEAD~1 -- pinocchio/program/src/recover.rs && git diff --cached --stat && git log -1 --format=%H HEAD~1" }
+      - run: |
+          cd ata; cat ../mine/own_ata.rs >> pinocchio/program/tests/recover_nested.rs
+          make build-sbf-pinocchio-program build-sbf-program 2>&1 | tail -3; ls -la target/deploy/*.so
+          export SBF_OUT_DIR=$PWD/target/deploy
+          cargo test --manifest-path pinocchio/program/Cargo.toml --test recover_nested 2>&1 | grep -E "^test |test result|Borrow|error" || true
