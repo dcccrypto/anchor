@@ -1,0 +1,20 @@
+[package]
+name = "ac"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["lib"]
+[features]
+idl-build = ["anchor-lang/idl-build"]
+on = []
+c1 = []
+c2 = []
+c3 = []
+c4 = []
+c5 = []
+c6 = []
+c7 = []
+c8 = []
+[dependencies]
+anchor-lang = { path = "../anchor/lang" }
+[workspace]

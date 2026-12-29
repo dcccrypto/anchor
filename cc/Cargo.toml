@@ -1,0 +1,10 @@
+[package]
+name = "cc"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+sys = { path = "../codama/e2e/system", package = "codama-renderers-rust-e2e-system", features = ["fetch"] }
+solana-rpc-client = "~3.0"
+solana-address = "~2.2"
+solana-commitment-config = "3"
+[workspace]

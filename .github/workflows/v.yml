@@ -1,0 +1,41 @@
+name: verify oss 1229
+on: { push: { branches: ['verify/**'] } }
+jobs:
+  anchor-consts:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: [main, pr, published] } }
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/anchor' || 'otter-sec/anchor' }}", ref: "${{ matrix.ref == 'pr' && '8cf8c808fb137c678f4cf46df4bf07b37410097d' || 'bcc23b3d53cddae86db1a5aebe1d4ff758199cfc' }}", path: anchor } }
+      - run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1 && mkdir -p out
+      - { if: "matrix.ref == 'published'", run: "sed -i 's#{ path = \"../anchor/lang\" }#\"=1.2.2\"#' ac/Cargo.toml && cat ac/Cargo.toml" }
+      - run: |
+          cd ac; T="cargo test --lib __anchor_private_print_idl"
+          for f in idl-build idl-build,on idl-build,c1 idl-build,c2 idl-build,c3 idl-build,c4 idl-build,c5 idl-build,c6 idl-build,c7 idl-build,c8; do $T --features $f -- --show-output --quiet --test-threads=1 > ../out/$f.log 2>&1; echo "RESULT ${{ matrix.ref }} $f exit $?"; done
+      - { uses: actions/upload-artifact@v4, with: { name: "ac-${{ matrix.ref }}", path: out } }
+  anchor-idls:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/anchor' || 'otter-sec/anchor' }}", ref: "${{ matrix.ref == 'pr' && '8cf8c808fb137c678f4cf46df4bf07b37410097d' || 'bcc23b3d53cddae86db1a5aebe1d4ff758199cfc' }}", path: anchor } }
+      - run: sudo apt-get update -q && sudo apt-get install -yq libudev-dev pkg-config && rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+      - run: bash idl.sh
+      - { if: "always()", uses: actions/upload-artifact@v4, with: { name: "idl-${{ matrix.ref }}", path: out } }
+  mollusk:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: [main, pr] } }
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/mollusk' || 'anza-xyz/mollusk' }}", ref: "${{ matrix.ref == 'pr' && 'b1b0308f327642f4c2dd6d8f995b49168967716a' || '01995b1103c3d53b8a7e675afe44457ad6570baf' }}", path: mollusk } }
+      - run: cp mollusk/Cargo.lock mc/ && cd mc && cargo run --release
+  codama:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: [main, pr], rpc: ['=3.0.3', '~3.0', '~3.1'] } }
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/checkout@v4, with: { repository: "${{ matrix.ref == 'pr' && 'dcccrypto/renderers-rust' || 'codama-idl/renderers-rust' }}", ref: "${{ matrix.ref == 'pr' && 'e28ba77b2154bf09d620e7313bb377db007502b3' || '0cf7bee8422253b84c3a8dd19a56efd9de34a651' }}", path: codama } }
+      - run: |
+          sed -i 's/^solana-rpc-client = .*/solana-rpc-client = "^3.0"/' codama/Cargo.toml
+          sed -i 's/^solana-rpc-client = .*/solana-rpc-client = "${{ matrix.rpc }}"/' cc/Cargo.toml
+          cd cc && cargo run && cargo tree -i solana-rpc-client --depth 1

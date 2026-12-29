@@ -1,0 +1,12 @@
+[package]
+name = "mc"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+mollusk-svm = { path = "../mollusk/harness" }
+solana-account = "*"
+solana-pubkey = "*"
+solana-rent = "4"
+solana-sdk-ids = "*"
+solana-system-interface = { version = "*", features = ["bincode"] }
+[workspace]
