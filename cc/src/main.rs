@@ -1,6 +1,6 @@
 // Own check: the generated fetch functions against a small server that writes down each request.
 use {solana_rpc_client::rpc_client::RpcClient, solana_address::Address, std::{io::{Read, Write}, net::TcpListener, sync::{Arc, Mutex}}};
-use sys::generated::{accounts::*, shared::MaybeAccount};
+use sys::{accounts::*, shared::MaybeAccount};
 fn serve(reply: fn(&str) -> (u16, String)) -> (String, Arc<Mutex<Vec<String>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap(); let url = format!("http://{}", l.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(vec![])); let s2 = seen.clone();
